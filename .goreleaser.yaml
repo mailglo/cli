@@ -55,8 +55,10 @@ notarize:
         issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
         key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
         key: "{{ .Env.MACOS_NOTARY_KEY }}"
-        wait: true
-        timeout: 20m
+        # Apple can take hours on a new account's first submissions, and
+        # GoReleaser waits at most 20 minutes. Submit without waiting; macOS
+        # looks the notarization up online when the binary first runs.
+        wait: false
 
 homebrew_casks:
   - name: mailglo
