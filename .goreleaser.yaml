@@ -71,6 +71,16 @@ homebrew_casks:
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Casks
+    # Without the signing secrets the macOS binary is not notarized, and
+    # Gatekeeper refuses a quarantined download as "damaged". Clear the
+    # quarantine flag on install only then; a signed build keeps it.
+    hooks:
+      post:
+        install: >-
+          {{- if not (isEnvSet "MACOS_SIGN_P12") }}
+          system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine",
+          "#{staged_path}/mailglo"], must_succeed: false if OS.mac?
+          {{- end }}
     commit_author:
       name: github-actions[bot]
       email: 41898282+github-actions[bot]@users.noreply.github.com
