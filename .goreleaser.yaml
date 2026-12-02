@@ -56,7 +56,8 @@ notarize:
         key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
         key: "{{ .Env.MACOS_NOTARY_KEY }}"
         wait: true
-        timeout: 20m
+        # Apple can take hours on a new account's first submissions.
+        timeout: 3h
 
 homebrew_casks:
   - name: mailglo
