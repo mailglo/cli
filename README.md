@@ -12,7 +12,7 @@ commands from the server's API description (the OpenAPI document at
 **Homebrew**:
 
 ```sh
-brew install --cask mailglo/tap/mailglo
+brew install mailglo/tap/mailglo
 ```
 
 **Release download**: from [Releases](https://github.com/mailglo/cli/releases),
@@ -41,12 +41,6 @@ f=mailglo_${VERSION}_darwin_arm64.tar.gz &&
 
 If the checksum does not match, nothing is extracted or installed. The macOS binaries
 are signed with a Developer ID and notarized by Apple.
-
-**From source** (Go 1.26 or later):
-
-```sh
-go install github.com/mailglo/cli/cmd/mailglo@latest
-```
 
 ## Authenticate
 
