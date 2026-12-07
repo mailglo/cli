@@ -96,10 +96,14 @@ Examples (run `mailglo operations` for the full list):
 mailglo get-health
 mailglo get-me
 mailglo help list-domains
-mailglo list-domains --mspId MSP_ID --status active
-mailglo add-domains --mspId MSP_ID --clientId CLIENT_ID --body '{"names":["example.com"]}'
-echo '{"names":["example.org"]}' | mailglo add-domains --mspId MSP_ID --clientId CLIENT_ID --body -
+mailglo list-domains --status active
+mailglo add-domains --clientId CLIENT_ID --body '{"names":["example.com"]}'
+echo '{"names":["example.org"]}' | mailglo add-domains --clientId CLIENT_ID --body -
 ```
+
+If your token can open one workspace, leave out `--workspaceId`. If it can open
+several, `mailglo` lists them and exits with code 2. Run the command again with
+`--workspaceId` and the ID you want.
 
 A successful response goes to standard output. An error response goes to standard
 error. When a list is cut into pages, `mailglo` says so on standard error and gives
@@ -171,12 +175,13 @@ handle is refused with a message that names it.
 | Code | Meaning                                                                          |
 | ---- | -------------------------------------------------------------------------------- |
 | 0    | Success                                                                          |
-| 1    | Other error: a rejected request (HTTP 400 or 422), output that cannot be written |
-| 2    | Usage error: unknown operation, missing flag, bad body                           |
+| 1    | Other error: a rejected request (HTTP 400 or 422), a token in no workspace, output that cannot be written |
+| 2    | Usage error: unknown operation, missing flag, bad body, more than one workspace  |
 | 3    | Not signed in, or not allowed (HTTP 401 or 403)                                  |
 | 4    | Not found (HTTP 404 or 410)                                                      |
-| 5    | Conflict or stale state (HTTP 409 or 402)                                        |
+| 5    | Conflict or stale state (HTTP 409): read again, then retry                       |
 | 6    | Rate limit, outage or network failure: retry later                               |
+| 7    | Needs a different plan (HTTP 402): retrying won't help until the plan changes    |
 
 ## API description cache
 
