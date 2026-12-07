@@ -82,7 +82,9 @@ func resolveFlag(o *operation, key string) (int, error) {
 }
 
 // parseFlags reads an operation's flags into values per parameter and the body.
-func parseFlags(o *operation, args []string, stdin io.Reader) (map[int][]string, []byte, error) {
+// The required parameter at index optional may be left out; the caller
+// fills it in.
+func parseFlags(o *operation, args []string, stdin io.Reader, optional int) (map[int][]string, []byte, error) {
 	values := map[int][]string{}
 	var body []byte
 	for i := 0; i < len(args); i++ {
@@ -129,7 +131,7 @@ func parseFlags(o *operation, args []string, stdin io.Reader) (map[int][]string,
 		}
 	}
 	for i, p := range o.Params {
-		if p.Required && len(values[i]) == 0 {
+		if p.Required && len(values[i]) == 0 && i != optional {
 			return nil, nil, fmt.Errorf("missing required %s; run: mailglo help %s", paramFlag(o, i), o.Name)
 		}
 	}
@@ -259,13 +261,28 @@ func pathValue(p param, parts []string) string {
 }
 
 // call maps flags onto one operation, sends it and prints the response.
-func call(base *url.URL, docURL string, o *operation, args []string, token string, stdin io.Reader, stdout, stderr io.Writer) int {
+// me, when not nil, is the operation that lists the token's workspaces;
+// it fills in a missing --workspaceId.
+func call(base *url.URL, docURL string, o *operation, me *operation, args []string, token string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if o.Unsupported != "" {
 		return fail(stderr, exitUsage, fmt.Sprintf("this CLI cannot call %s: %s", o.Name, o.Unsupported))
 	}
-	values, body, err := parseFlags(o, args, stdin)
+	ws := workspaceIndex(o, me)
+	values, body, err := parseFlags(o, args, stdin, ws)
 	if err != nil {
 		return fail(stderr, exitUsage, err.Error())
+	}
+	if ws >= 0 && len(values[ws]) == 0 {
+		// Check the other values first, so a usage mistake makes no request.
+		values[ws] = []string{"workspace"}
+		if _, _, err := buildRequest(o, apiBase(base, docURL, o), values); err != nil {
+			return fail(stderr, exitUsage, err.Error())
+		}
+		id, code := findWorkspace(base, docURL, me, token, stderr)
+		if code != exitOK {
+			return code
+		}
+		values[ws] = []string{id}
 	}
 	target, headers, err := buildRequest(o, apiBase(base, docURL, o), values)
 	if err != nil {
@@ -304,12 +321,7 @@ func call(base *url.URL, docURL string, o *operation, args []string, token strin
 	if len(bytes.TrimSpace(out)) == 0 {
 		out = []byte(fmt.Sprintf(`{"status":%d}`, resp.StatusCode))
 	}
-	var pretty bytes.Buffer
-	if json.Indent(&pretty, out, "", "  ") == nil {
-		out = escapeJSON(pretty.Bytes())
-	} else {
-		out = []byte(cleanBody(string(out)))
-	}
+	out = printable(out, token)
 	code := exitCode(resp.StatusCode)
 	w := stdout
 	if resp.StatusCode >= 400 {
@@ -330,6 +342,19 @@ func call(base *url.URL, docURL string, o *operation, args []string, token strin
 		warn(stderr, "replayed result: issued secrets are not shown again")
 	}
 	return code
+}
+
+// printable indents a JSON response body or cleans any other, and hides
+// the token if the server echoed it.
+func printable(out []byte, token string) []byte {
+	if token != "" {
+		out = bytes.ReplaceAll(out, []byte(token), []byte("[MAILGLO_TOKEN]"))
+	}
+	var pretty bytes.Buffer
+	if json.Indent(&pretty, out, "", "  ") == nil {
+		return escapeJSON(pretty.Bytes())
+	}
+	return []byte(cleanBody(string(out)))
 }
 
 func hasControl(s string) bool { return strings.ContainsFunc(s, isControl) }
@@ -420,8 +445,10 @@ func exitCode(status int) int {
 		return exitAuth
 	case status == 404 || status == 410:
 		return exitNotFound
-	case status == 409 || status == 402:
+	case status == 409:
 		return exitConflict
+	case status == 402:
+		return exitPlan
 	case status == 429 || status >= 500:
 		return exitRetry
 	}

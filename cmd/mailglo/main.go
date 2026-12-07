@@ -8,9 +8,16 @@
 //	mailglo version                            show the CLI version
 //
 // MAILGLO_URL (default https://mailglo.com) or the --server flag selects the
-// server, and MAILGLO_TOKEN authenticates. Output is JSON. Exit codes:
-// 0 success, 1 other error, 2 usage, 3 authentication or permission,
-// 4 not found, 5 conflict or stale state, 6 rate limit or outage (retry later).
+// server, and MAILGLO_TOKEN authenticates. Output is JSON.
+//
+// An operation on a workspace takes --workspaceId. Without it, the CLI asks
+// the server which workspaces the token can open: with one, it uses it; with
+// more, it lists them and exits 2.
+//
+// Exit codes: 0 success, 1 other error, 2 usage, 3 authentication or
+// permission, 4 not found, 5 conflict or stale state (read again and retry),
+// 6 rate limit or outage (retry later), 7 needs a different plan (retrying
+// can't help until the plan changes).
 package main
 
 import (
@@ -46,7 +53,19 @@ flags:
 
 environment:
   MAILGLO_URL    server URL (default ` + defaultServer + `); --server overrides it
-  MAILGLO_TOKEN  API token from your MailGlo workspace`
+  MAILGLO_TOKEN  API token from your MailGlo workspace
+
+--workspaceId is optional when your token can open only one workspace.
+
+exit codes:
+  0  success
+  1  other error
+  2  usage error
+  3  not signed in, or not allowed
+  4  not found
+  5  conflict or stale state: read again, then retry
+  6  rate limit or outage: retry later
+  7  needs a different plan: retrying won't help until the plan changes`
 
 // Exit codes.
 const (
@@ -57,6 +76,7 @@ const (
 	exitNotFound = 4
 	exitConflict = 5
 	exitRetry    = 6
+	exitPlan     = 7
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
@@ -150,23 +170,30 @@ func runCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if err != nil {
 			return fail(stderr, exitUsage, err.Error())
 		}
-		return emitLimited(stdout, stderr, helpInfo(o), "help for "+o.Name)
+		return emitLimited(stdout, stderr, helpInfo(o, a.me()), "help for "+o.Name)
 	}
 
 	o, err := a.lookup(args[0])
 	if err != nil {
 		return fail(stderr, exitUsage, err.Error())
 	}
-	return call(base, docURL, o, args[1:], token, stdin, stdout, stderr)
+	return call(base, docURL, o, a.me(), args[1:], token, stdin, stdout, stderr)
 }
 
 // helpInfo builds the help for o. Flags and field names are printed whole,
-// since they are typed back; descriptive text is cut to maxTextBytes.
-func helpInfo(o *operation) map[string]any {
+// since they are typed back; descriptive text is cut to maxTextBytes. With
+// me, the server can say which workspace a token opens, so --workspaceId is
+// optional.
+func helpInfo(o *operation, me *operation) map[string]any {
 	params := []map[string]any{}
+	ws := workspaceIndex(o, me)
 	for i, p := range o.Params {
+		required, desc := p.Required, capText(p.Description)
+		if i == ws {
+			required, desc = false, strings.TrimSpace(desc+" "+workspaceHelp)
+		}
 		m := map[string]any{"flag": paramFlag(o, i), "qualified_flag": "--" + p.In + "." + p.Name, "in": p.In,
-			"required": p.Required, "description": capText(p.Description)}
+			"required": required, "description": desc}
 		if p.Array {
 			m["repeatable"] = true
 		}
