@@ -437,7 +437,8 @@ func TestExitCodes(t *testing.T) {
 		400: 1, 422: 1,
 		401: 3, 403: 3,
 		404: 4, 410: 4,
-		402: 5, 409: 5,
+		409: 5,
+		402: 7,
 		429: 6, 500: 6, 502: 6, 503: 6,
 	}
 	for status, code := range cases {
