@@ -7,13 +7,14 @@ import (
 	"testing"
 )
 
-// workspaceSpec describes an API with a workspace lookup (getMe) and
+// workspaceSpec describes an API with a workspace lookup (GetMe, as
+// mailglo.com names it) and
 // operations under /workspaces/{workspaceId}.
 const workspaceSpec = `{
   "openapi": "3.0.3",
   "servers": [{"url": "/api/v1"}],
   "paths": {
-    "/me": {"get": {"operationId": "getMe", "summary": "Who am I."}},
+    "/me": {"get": {"operationId": "GetMe", "summary": "Who am I."}},
     "/workspaces/{workspaceId}/portfolio": {
       "parameters": [{"name": "workspaceId", "in": "path", "required": true, "description": "Workspace identifier."}],
       "get": {"operationId": "getPortfolio", "summary": "Portfolio."}
@@ -176,7 +177,7 @@ func TestWorkspaceFromToken(t *testing.T) {
 	})
 	t.Run("without a lookup in the description the flag stays required", func(t *testing.T) {
 		srv := newFakeServer(t, false, func(f *fakeServer) {
-			f.spec = []byte(strings.Replace(workspaceSpec, `"getMe"`, `"getSelf"`, 1))
+			f.spec = []byte(strings.Replace(workspaceSpec, `"GetMe"`, `"GetSelf"`, 1))
 		})
 		r := tokenEnv(t, srv).run(t, "get-portfolio")
 		want(t, r, 2)
