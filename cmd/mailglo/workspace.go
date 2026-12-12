@@ -12,7 +12,8 @@ import (
 )
 
 // workspaceParam is the path parameter that picks the workspace, and meID
-// the operation that lists the workspaces a token can open.
+// the operation that lists the workspaces a token can open, matched without
+// regard to case (mailglo.com names it GetMe).
 const (
 	workspaceParam = "workspaceId"
 	meID           = "getMe"
@@ -25,7 +26,7 @@ const (
 // the server's description has none the CLI can call without flags.
 func (a *api) me() *operation {
 	for _, o := range a.Ops {
-		if o.ID != meID || o.Method != http.MethodGet || o.Unsupported != "" || o.Body != nil {
+		if !strings.EqualFold(o.ID, meID) || o.Method != http.MethodGet || o.Unsupported != "" || o.Body != nil {
 			continue
 		}
 		for _, p := range o.Params {
